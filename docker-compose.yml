@@ -1,0 +1,49 @@
+version: '3.8'
+
+services:
+  python-service:
+    build:
+      context: ./python-service
+      dockerfile: Dockerfile
+    image: groundwater-inversion-python:latest
+    container_name: inversion-python-service
+    ports:
+      - "50051:50051"
+    environment:
+      - PYTHONUNBUFFERED=1
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import grpc; print('gRPC OK')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  node-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: groundwater-inversion-node:latest
+    container_name: inversion-node-service
+    ports:
+      - "9090:9090"
+    environment:
+      - PORT=9090
+      - USE_GRPC=true
+      - GRPC_HOST=python-service
+      - GRPC_PORT=50051
+      - NODE_ENV=production
+    volumes:
+      - node-data:/app/data
+    depends_on:
+      python-service:
+        condition: service_started
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:9090/api/grpc/status"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+volumes:
+  node-data:
+    driver: local

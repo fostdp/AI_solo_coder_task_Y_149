@@ -1,0 +1,140 @@
+syntax = "proto3";
+
+package inversion;
+
+// 源参数定义
+message SourceParams {
+    double source_x = 1;
+    double source_y = 2;
+    double source_strength = 3;
+    double release_start = 4;
+    double release_end = 5;
+}
+
+// 监测井定义
+message Well {
+    string id = 1;
+    double x = 2;
+    double y = 3;
+}
+
+// 观测数据定义
+message Observation {
+    string well_id = 1;
+    double time = 2;
+    double concentration = 3;
+}
+
+// 代价分解
+message CostComponents {
+    double total = 1;
+    double data_fit = 2;
+    double gradient_fit = 3;
+    double regularization = 4;
+    double regularization_param = 5;
+    string regularization_type = 6;
+    double noise_level = 7;
+}
+
+// 反演快照
+message InversionSnapshot {
+    int32 iteration = 1;
+    SourceParams source_params = 2;
+    double cost = 3;
+    CostComponents cost_components = 4;
+    repeated double concentration_field = 5;
+    int32 grid_size = 6;
+    double gradient_norm = 7;
+    double cost_change = 8;
+    double learning_rate = 9;
+    int32 restart_count = 10;
+    int32 stagnation_count = 11;
+    bool is_best = 12;
+}
+
+// 正演请求
+message ForwardRequest {
+    SourceParams source_params = 1;
+    repeated Well wells = 2;
+}
+
+// 正演响应
+message ForwardResponse {
+    bool success = 1;
+    repeated double final_concentration = 2;
+    int32 grid_size = 3;
+    map<string, ObservationList> well_observations = 4;
+    string error = 5;
+}
+
+message ObservationList {
+    repeated Observation observations = 1;
+}
+
+// 反演请求
+message InversionRequest {
+    repeated Well wells = 1;
+    repeated Observation observations = 2;
+    int32 max_iterations = 3;
+    double learning_rate = 4;
+    SourceParams initial_guess = 5;
+}
+
+// 反演响应
+message InversionResponse {
+    bool success = 1;
+    SourceParams final_params = 2;
+    double final_cost = 3;
+    CostComponents final_cost_components = 4;
+    int32 total_iterations = 5;
+    repeated double cost_history = 6;
+    int32 restart_count = 7;
+    string error = 8;
+}
+
+// 监测井优化请求
+message WellOptimizationRequest {
+    int32 num_wells = 1;
+    double grid_size = 2;
+    double min_distance = 3;
+    repeated Well existing_wells = 4;
+    string strategy = 5;  // uniform, random, optimized
+}
+
+// 监测井优化响应
+message WellOptimizationResponse {
+    bool success = 1;
+    repeated Well recommended_wells = 2;
+    double coverage_score = 3;
+    string explanation = 4;
+    string error = 5;
+}
+
+// 代价评估请求
+message CostEvaluationRequest {
+    SourceParams source_params = 1;
+    repeated Well wells = 2;
+    repeated Observation observations = 3;
+}
+
+// 代价评估响应
+message CostEvaluationResponse {
+    bool success = 1;
+    CostComponents cost_components = 2;
+    string error = 3;
+}
+
+// 服务定义
+service InversionService {
+    // 正演模拟
+    rpc ForwardModel(ForwardRequest) returns (ForwardResponse);
+    
+    // 反演求解
+    rpc RunInversion(InversionRequest) returns (stream InversionSnapshot);
+    
+    // 单次代价评估
+    rpc EvaluateCost(CostEvaluationRequest) returns (CostEvaluationResponse);
+    
+    // 监测井优化
+    rpc OptimizeWells(WellOptimizationRequest) returns (WellOptimizationResponse);
+}

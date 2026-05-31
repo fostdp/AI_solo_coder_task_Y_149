@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>地下水污染源反演识别模拟</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+    <div class="app-container">
+        <header class="app-header">
+            <h1>地下水污染源反演识别模拟</h1>
+            <p class="subtitle">基于伴随方程与梯度优化的污染源定位</p>
+        </header>
+
+        <main class="main-content">
+            <aside class="control-panel">
+                <div class="panel-section">
+                    <h2>控制</h2>
+                    <div class="button-group">
+                        <button id="btn-demo" class="btn btn-secondary">加载演示数据</button>
+                        <button id="btn-clear" class="btn btn-danger">清除所有数据</button>
+                    </div>
+                </div>
+
+                <div class="panel-section">
+                    <h2>监测井管理</h2>
+                    <div class="well-form">
+                        <input type="text" id="well-id" placeholder="井号 (如 W1)">
+                        <input type="number" id="well-x" placeholder="X坐标" step="0.1">
+                        <input type="number" id="well-y" placeholder="Y坐标" step="0.1">
+                        <button id="btn-add-well" class="btn btn-primary">添加监测井</button>
+                    </div>
+                    <div class="well-optimization-section">
+                        <button id="btn-optimize-wells" class="btn btn-secondary">
+                            布设优化向导
+                        </button>
+                    </div>
+                    <div id="well-list" class="well-list"></div>
+                </div>
+
+                <div class="panel-section">
+                    <h2>监测浓度数据</h2>
+                    <div class="monitoring-form">
+                        <select id="monitoring-well"></select>
+                        <input type="number" id="monitoring-time" placeholder="时间 (天)" step="0.1">
+                        <input type="number" id="monitoring-concentration" placeholder="浓度 (mg/L)" step="0.01">
+                        <button id="btn-add-monitoring" class="btn btn-primary">添加数据</button>
+                    </div>
+                    <div id="monitoring-list" class="monitoring-list"></div>
+                </div>
+
+                <div class="panel-section">
+                    <h2>反演控制</h2>
+                    <div class="inversion-controls">
+                        <label class="control-label">
+                            最大迭代次数:
+                            <input type="number" id="max-iterations" value="100" min="10" max="500">
+                        </label>
+                        <label class="control-label">
+                            学习率:
+                            <input type="number" id="learning-rate" value="0.1" step="0.01" min="0.001" max="1">
+                        </label>
+                        <div class="button-group">
+                            <button id="btn-start" class="btn btn-success">开始反演</button>
+                            <button id="btn-stop" class="btn btn-danger" disabled>停止反演</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="panel-section">
+                    <h2>反演状态</h2>
+                    <div id="inversion-status" class="inversion-status">
+                        <div class="status-item">
+                            <span class="status-label">迭代次数:</span>
+                            <span id="status-iteration" class="status-value">0</span>
+                        </div>
+                        <div class="status-item">
+                            <span class="status-label">代价函数:</span>
+                            <span id="status-cost" class="status-value">--</span>
+                        </div>
+                        <div class="status-item">
+                            <span class="status-label">源位置 X:</span>
+                            <span id="status-source-x" class="status-value">--</span>
+                        </div>
+                        <div class="status-item">
+                            <span class="status-label">源位置 Y:</span>
+                            <span id="status-source-y" class="status-value">--</span>
+                        </div>
+                        <div class="status-item">
+                            <span class="status-label">源强度:</span>
+                            <span id="status-source-strength" class="status-value">--</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="panel-section">
+                    <h2>目标函数分解</h2>
+                    <div id="cost-breakdown" class="cost-breakdown">
+                        <div class="status-item">
+                            <span class="status-label">数据拟合项:</span>
+                            <span id="status-data-fit" class="status-value">--</span>
+                        </div>
+                        <div class="status-item">
+                            <span class="status-label">梯度拟合项:</span>
+                            <span id="status-gradient-fit" class="status-value">--</span>
+                        </div>
+                        <div class="status-item">
+                            <span class="status-label">正则化项:</span>
+                            <span id="status-regularization" class="status-value">--</span>
+                        </div>
+                        <div class="status-item">
+                            <span class="status-label">正则化参数:</span>
+                            <span id="status-reg-param" class="status-value">--</span>
+                        </div>
+                        <div class="status-item">
+                            <span class="status-label">噪声水平:</span>
+                            <span id="status-noise" class="status-value">--</span>
+                        </div>
+                        <div class="status-item">
+                            <span class="status-label">梯度范数:</span>
+                            <span id="status-grad-norm" class="status-value">--</span>
+                        </div>
+                        <div class="status-item">
+                            <span class="status-label">学习率:</span>
+                            <span id="status-lr" class="status-value">--</span>
+                        </div>
+                        <div class="status-item">
+                            <span class="status-label">正则化类型:</span>
+                            <span id="status-reg-type" class="status-value">--</span>
+                        </div>
+                        <div class="status-item">
+                            <span class="status-label">框架版本:</span>
+                            <span id="status-framework-ver" class="status-value">--</span>
+                        </div>
+                    </div>
+                </div>
+            </aside>
+
+            <section class="visualization-area">
+                <div class="canvas-container">
+                    <div class="canvas-header">
+                        <h3>含水层浓度场</h3>
+                        <div class="canvas-legend">
+                            <div class="legend-item">
+                                <div class="legend-gradient"></div>
+                                <span>浓度: <span id="legend-min">0</span> ~ <span id="legend-max">5</span> mg/L</span>
+                            </div>
+                            <div class="legend-item">
+                                <div class="legend-dot well-dot"></div>
+                                <span>监测井</span>
+                            </div>
+                            <div class="legend-item">
+                                <div class="legend-dot source-dot"></div>
+                                <span>估计污染源</span>
+                            </div>
+                            <div class="legend-item">
+                                <div class="legend-arrow"></div>
+                                <span>地下水流向</span>
+                            </div>
+                        </div>
+                    </div>
+                    <canvas id="concentration-canvas" width="600" height="600"></canvas>
+                </div>
+
+                <div class="charts-container">
+                    <div class="chart-panel">
+                        <h3>代价函数收敛曲线</h3>
+                        <canvas id="cost-chart" width="500" height="200"></canvas>
+                    </div>
+                    <div class="chart-panel">
+                        <h3>源位置迭代轨迹</h3>
+                        <canvas id="trajectory-chart" width="500" height="200"></canvas>
+                    </div>
+                    <div class="chart-panel">
+                        <h3>目标函数分解</h3>
+                        <canvas id="cost-breakdown-chart" width="500" height="200"></canvas>
+                    </div>
+                    <div class="chart-panel">
+                        <h3>梯度范数变化</h3>
+                        <canvas id="gradient-chart" width="500" height="200"></canvas>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <footer class="app-footer">
+            <p>地下水污染源反演识别模拟系统 | 基于伴随状态法与梯度下降优化</p>
+        </footer>
+    </div>
+
+    <script src="js/canvas.js"></script>
+    <script src="js/app.js"></script>
+
+    <div id="wizard-modal" class="modal hidden">
+        <div class="modal-content wizard-content">
+            <div class="wizard-header">
+                <h2>监测井布设优化向导</h2>
+                <button class="modal-close" id="wizard-close">&times;</button>
+            </div>
+            <div class="wizard-steps">
+                <div class="wizard-step" id="wizard-step-1">
+                    <div class="step-indicator">步骤 1/3</div>
+                    <h3>选择布设策略</h3>
+                    <p class="step-description">请选择适合您需求的监测井布设策略</p>
+                    <div class="strategy-options">
+                        <div class="strategy-card" data-strategy="uniform">
+                            <div class="strategy-icon">▦</div>
+                            <h4>均匀网格</h4>
+                            <p>规则网格覆盖整个区域，适用于初步勘察，覆盖范围广但监测点较多。</p>
+                        </div>
+                        <div class="strategy-card" data-strategy="optimized">
+                            <div class="strategy-icon">◉</div>
+                            <h4>优化布设</h4>
+                            <p>基于D-最优设计，最大化信息获取效率，适用于已有部分监测数据的场景。</p>
+                        </div>
+                        <div class="strategy-card" data-strategy="random">
+                            <div class="strategy-icon">◌</div>
+                            <h4>随机布设</h4>
+                            <p>随机分布于整个区域，适用于探索性研究，发现未知污染源的可能性。</p>
+                        </div>
+                    </div>
+                </div>
+                <div class="wizard-step hidden" id="wizard-step-2">
+                    <div class="step-indicator">步骤 2/3</div>
+                    <h3>配置参数</h3>
+                    <p class="step-description">设置监测井数量和最小间距</p>
+                    <div class="wizard-form">
+                        <label class="wizard-label">
+                            监测井数量:
+                            <input type="number" id="wizard-num-wells" value="5" min="1" max="20">
+                        </label>
+                        <label class="wizard-label">
+                            最小间距 (米):
+                            <input type="number" id="wizard-min-distance" value="5" min="1" max="30" step="0.5">
+                        </label>
+                        <div class="wizard-hint">
+                            <strong>提示：</strong>
+                            <span id="wizard-current-count">当前已布设 0 口监测井</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="wizard-step hidden" id="wizard-step-3">
+                    <div class="step-indicator">步骤 3/3</div>
+                    <h3>预览结果</h3>
+                    <p class="step-description">查看推荐的监测井布设方案</p>
+                    <div class="wizard-result">
+                        <div class="result-stat">
+                            <span class="result-label">推荐井数:</span>
+                            <span id="result-well-count" class="result-value">--</span>
+                        </div>
+                        <div class="result-stat">
+                            <span class="result-label">覆盖率:</span>
+                            <span id="result-coverage" class="result-value">--</span>
+                        </div>
+                        <div class="result-stat">
+                            <span class="result-label">布设策略:</span>
+                            <span id="result-strategy" class="result-value">--</span>
+                        </div>
+                        <div id="result-explanation" class="result-explanation"></div>
+                    </div>
+                    <div id="result-well-list" class="result-well-list"></div>
+                </div>
+            </div>
+            <div class="wizard-navigation">
+                <button class="btn btn-secondary" id="wizard-prev" disabled>上一步</button>
+                <button class="btn btn-primary" id="wizard-next">下一步</button>
+                <button class="btn btn-success hidden" id="wizard-apply">应用布设方案</button>
+            </div>
+        </div>
+    </div>
+</body>
+</html>
